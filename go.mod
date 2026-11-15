@@ -1,6 +1,6 @@
 module github.com/conao3/go-ebiten-suika
 
-go 1.27.3
+go 1.27.4
 
 require github.com/hajimehoshi/ebiten/v2 v2.10.6
 
@@ -9,6 +9,6 @@ require (
 	github.com/ebitengine/hideconsole v1.0.0 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
 	golang.org/x/image v0.47.0 // indirect
-	golang.org/x/sync v0.24.0 // indirect
-	golang.org/x/sys v0.49.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
 )
