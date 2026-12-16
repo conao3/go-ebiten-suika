@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"image/color"
 	"log"
 	"math"
@@ -19,30 +18,31 @@ type Vector struct {
 }
 
 type StaticVector struct {
-	p Vector  // position
-	v Vector  // vector
+	p Vector // position
+	v Vector // vector
 }
 
 type Ball struct {
 	p Vector  // position
 	v Vector  // velocity
-	r float32  // radius
+	r float32 // radius
 }
 
 type Rect struct {
 	p Vector  // position
-	w float32  // width
-	h float32  // height
+	w float32 // width
+	h float32 // height
 }
 
-type Game struct{
-	ball Ball
-	fieldBalls []Ball
+type Game struct {
+	ball            Ball
+	fieldBalls      []Ball
+	nextRadius      float32
 	BallHorizontalV float32
 }
 
 const (
-	width float32 = 400.0
+	width  float32 = 400.0
 	height float32 = 300.0
 
 	bin_w float32 = 150.0
@@ -59,8 +59,8 @@ var gravity = Vector{
 }
 
 var binRect = Rect{
-	p: Vector {
-		x: (width/2)-(bin_w/2),
+	p: Vector{
+		x: (width / 2) - (bin_w / 2),
 		y: 80,
 	},
 	w: bin_w,
@@ -73,13 +73,7 @@ func (v *Vector) Minus() {
 }
 
 func (v *Vector) Length() float32 {
-	if v.x == 0 {
-		return float32(math.Abs(float64(v.y)))
-	} else if v.y == 0 {
-		return float32(math.Abs(float64(v.x)))
-	}
-
-	return float32(math.Sqrt(float64(v.x*v.x + v.y*v.y)))
+	return float32(math.Hypot(float64(v.x), float64(v.y)))
 }
 
 func (v *Vector) Angle() float32 {
@@ -118,11 +112,16 @@ func (v *Vector) MulScalar(v2 float32) {
 }
 
 func (v *Vector) DivScalar(v2 float32) {
-	v.MulScalar(1/v2)
+	v.x /= v2
+	v.y /= v2
 }
 
 func (v *Vector) Normalize() {
-	v.DivScalar(v.Length())
+	length := math.Hypot(float64(v.x), float64(v.y))
+	if length != 0 {
+		v.x = float32(float64(v.x) / length)
+		v.y = float32(float64(v.y) / length)
+	}
 }
 
 func VectorMinus(v Vector) Vector {
@@ -133,13 +132,7 @@ func VectorMinus(v Vector) Vector {
 }
 
 func VectorLength(v Vector) float32 {
-	if v.x == 0 {
-		return float32(math.Abs(float64(v.y)))
-	} else if v.y == 0 {
-		return float32(math.Abs(float64(v.x)))
-	}
-
-	return float32(math.Sqrt(float64(v.x*v.x + v.y*v.y)))
+	return v.Length()
 }
 
 func VectorAngle(v Vector) float32 {
@@ -184,11 +177,13 @@ func VectorMulScalar(v Vector, v2 float32) Vector {
 }
 
 func VectorDivScalar(v Vector, v2 float32) Vector {
-	return VectorMulScalar(v, 1/v2)
+	v.DivScalar(v2)
+	return v
 }
 
 func VectorNormalize(v Vector) Vector {
-	return VectorDivScalar(v, VectorLength(v))
+	v.Normalize()
+	return v
 }
 
 func PickRandomRadius() float32 {
@@ -197,150 +192,43 @@ func PickRandomRadius() float32 {
 }
 
 func NewBall() Ball {
-	return Ball{
-		p: Vector{
-			x: width/2,
-			y: 50,
-		},
-		v: Vector{
-			x: 0,
-			y: 0,
-		},
-		r: PickRandomRadius(),
-	}
+	return newBall(PickRandomRadius())
 }
 
 func NewGame() *Game {
-	return &Game{
-		ball: NewBall(),
-	}
+	g := &Game{}
+	g.reset(PickRandomRadius)
+	return g
 }
 
 func (g *Game) Update() error {
-	if inpututil.IsKeyJustReleased(ebiten.KeySpace) {
-		g.fieldBalls = append(g.fieldBalls, g.ball)
-		g.ball = NewBall()
-		g.ball.p.x = g.fieldBalls[len(g.fieldBalls)-1].p.x + (rand.Float32()-0.5)
-	}
-
-	if ebiten.IsKeyPressed(ebiten.KeyLeft) {
-		if g.BallHorizontalV > 0 {
-			g.BallHorizontalV = 0
-		}
-		g.BallHorizontalV -= 0.3
-		g.ball.p.x += g.BallHorizontalV
-	} else if ebiten.IsKeyPressed(ebiten.KeyRight) {
-		if g.BallHorizontalV < 0 {
-			g.BallHorizontalV = 0
-		}
-		g.BallHorizontalV += 0.3
-		g.ball.p.x += g.BallHorizontalV
-	} else {
-		g.BallHorizontalV = 0
-	}
-
-	for i := range g.fieldBalls {
-		g.fieldBalls[i].v.Add(gravity)
-	}
-	for i := range g.fieldBalls {
-		g.fieldBalls[i].p.Add(g.fieldBalls[i].v)
-	}
-	for i := range g.fieldBalls {
-		for j := range g.fieldBalls {
-			if i != j {
-				d := VectorSub(g.fieldBalls[i].p, g.fieldBalls[j].p)
-				dl := VectorLength(d)
-				r := g.fieldBalls[i].r + g.fieldBalls[j].r
-				if dl < r {
-					diff := r - dl
-					dn := VectorNormalize(d)
-					g.fieldBalls[i].p.Add(VectorMulScalar(dn, diff))
-					g.fieldBalls[j].p.Sub(VectorMulScalar(dn, diff))
-
-					vDiff := VectorSub(g.fieldBalls[i].v, g.fieldBalls[j].v)
-					A := VectorMulScalar(dn, VectorDot(vDiff, dn) * 0.25)
-					g.fieldBalls[i].v.Sub(A)
-					g.fieldBalls[j].v.Add(A)
-				}
-			}
-		}
-	}
-	lines := []StaticVector{
-		{
-			p: Vector{
-				x: binRect.p.x + binRect.w,
-				y: binRect.p.y + binRect.h,
-			},
-			v: Vector{
-				x: 0,
-				y: -binRect.h,
-			},
-		},
-		{
-			p: Vector{
-				x: binRect.p.x,
-				y: binRect.p.y + binRect.h,
-			},
-			v: Vector{
-				x: binRect.w,
-				y: 0,
-			},
-		},
-		{
-			p: Vector{
-				x: binRect.p.x,
-				y: binRect.p.y,
-			},
-			v: Vector{
-				x: 0,
-				y: binRect.h,
-			},
-		},
-	}
-	for i := range g.fieldBalls {
-		for _, line := range lines {
-			vn := VectorNormalize(line.v)
-			h := VectorAdd(line.p, VectorMulScalar(vn, VectorDot(VectorSub(g.fieldBalls[i].p, line.p), vn)))
-			d := VectorSub(h, g.fieldBalls[i].p)
-			dn := VectorNormalize(d)
-			pr := VectorAdd(g.fieldBalls[i].p, VectorMulScalar(dn, g.fieldBalls[i].r))
-			c := VectorCross(VectorSub(pr, line.p), line.v)
-			cp := VectorCross(VectorSub(g.fieldBalls[i].p, line.p), line.v)
-			if c < 0 {
-				if cp > 0 {
-					g.fieldBalls[i].p.Sub(VectorMulScalar(dn, g.fieldBalls[i].r - VectorLength(d)))
-				} else {
-					g.fieldBalls[i].p.Sub(VectorMulScalar(dn, (g.fieldBalls[i].r + VectorLength(d))*-1))
-				}
-				g.fieldBalls[i].v.Sub(VectorMulScalar(dn, VectorDot(g.fieldBalls[i].v, dn)*1.4))
-			}
-		}
-	}
-
-	for i := range g.fieldBalls {
-		if g.fieldBalls[i].v.Length() < 0.35 {
-			g.fieldBalls[i].v.x = 0
-			g.fieldBalls[i].v.y = 0
-		}
-	}
+	g.tick(gameInput{
+		left:    ebiten.IsKeyPressed(ebiten.KeyLeft),
+		right:   ebiten.IsKeyPressed(ebiten.KeyRight),
+		drop:    inpututil.IsKeyJustReleased(ebiten.KeySpace),
+		restart: inpututil.IsKeyJustPressed(ebiten.KeyR),
+	}, PickRandomRadius)
 	return nil
 }
 
 func (g *Game) Draw(screen *ebiten.Image) {
-	if (len(g.fieldBalls) >= 2) {
-		yText := fmt.Sprintf("length: %f, r1+r2: %f", VectorLength(VectorSub(g.fieldBalls[0].p, g.fieldBalls[1].p)), g.fieldBalls[0].r + g.fieldBalls[1].r)
-		ebitenutil.DebugPrint(screen, yText)
-	}
+	ebitenutil.DebugPrintAt(screen, "Arrows: aim   Space: drop   R: restart", 8, 4)
+	ebitenutil.DebugPrintAt(screen, "Next", 327, 14)
 
-	// stage
-	vector.StrokeRect(screen, binRect.p.x, binRect.p.y, bin_w, bin_h, 1, color.RGBA{0, 255, 0, 255}, false)
+	binColor := color.RGBA{0, 255, 0, 255}
+	left, top := binRect.p.x, binRect.p.y
+	right, floor := left+binRect.w, top+binRect.h
+	vector.StrokeLine(screen, left, top, left, floor, 1, binColor, false)
+	vector.StrokeLine(screen, left, floor, right, floor, 1, binColor, false)
+	vector.StrokeLine(screen, right, floor, right, top, 1, binColor, false)
 
-	// ball
-	vector.StrokeCircle(screen, g.ball.p.x, g.ball.p.y, g.ball.r, 1, color.RGBA{255, 0, 0, 255}, false)
+	aimColor := color.RGBA{255, 90, 90, 255}
+	vector.StrokeCircle(screen, g.ball.p.x, g.ball.p.y, g.ball.r, 1, aimColor, false)
+	vector.StrokeCircle(screen, 338, 58, g.nextRadius, 1, aimColor, false)
 
-	// field ball
+	fieldColor := color.RGBA{80, 160, 255, 255}
 	for _, ball := range g.fieldBalls {
-		vector.StrokeCircle(screen, ball.p.x, ball.p.y, ball.r, 1, color.RGBA{0, 0, 255, 255}, false)
+		vector.StrokeCircle(screen, ball.p.x, ball.p.y, ball.r, 1, fieldColor, false)
 	}
 }
 
@@ -350,7 +238,7 @@ func (g *Game) Layout(outsideWidth, outsideHeight int) (screenWidth, screenHeigh
 
 func main() {
 	ebiten.SetWindowSize(1000, 750)
-	ebiten.SetWindowTitle("Hello, World!")
+	ebiten.SetWindowTitle("Suika Game")
 	game := NewGame()
 	if err := ebiten.RunGame(game); err != nil {
 		log.Fatal(err)
